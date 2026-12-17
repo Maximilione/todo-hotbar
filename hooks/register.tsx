@@ -143,6 +143,7 @@ async function markDone($: EngineInterface, t: Todo) {
 }
 
 async function togglePin($: EngineInterface, t: Todo) {
+  await ensureRunning($)
   const next = await update($, pins, p => (p.includes(t.id) ? p.filter(x => x !== t.id) : [...p, t.id]))
   await $.store.set(`pins:${cwd}`, next)
 }
@@ -150,6 +151,7 @@ async function togglePin($: EngineInterface, t: Todo) {
 // A separate Claude Code session in a new Terminal window, in this project, with the prompt.
 // ponytail: Terminal.app only; iTerm/Ghostty via an option when asked.
 async function runInNewSession($: EngineInterface, prompt: string) {
+  await ensureRunning($)
   const file = `/private/tmp/todo-hotbar/${Date.now()}.md`
   await $.fs.write(file, prompt)
   const script = [
@@ -164,9 +166,28 @@ async function runInNewSession($: EngineInterface, prompt: string) {
   $.ui.toast(r.exitCode === 0 ? 'Avviata nuova sessione Claude Code nel Terminale' : `Avvio fallito: ${r.stderr.slice(0, 120)}`)
 }
 
-// ---------- hooks ----------
+// ---------- lifecycle ----------
 
 let timers: { cancel: () => void }[] = []
+
+// The engine can hand the mod a fresh module copy mid-session (hooks worker lost, e.g. while the
+// iTerm2 tab sat in the background): module variables and timers are gone and session.start does
+// not run again. Every entry point calls this, so the polling comes back by itself.
+async function ensureRunning($: EngineInterface) {
+  if (!cwd) cwd = await $.session.cwd()
+  if (timers.length) return
+  timers = [
+    await $.clock.every(FILE_POLL_MS, () => refreshFiles($)),
+    await $.clock.every(MEM_POLL_MS, () => refreshMem($)),
+  ]
+}
+
+async function reloadAll($: EngineInterface) {
+  await ensureRunning($)
+  await Promise.all([refreshFiles($, true), refreshMem($)])
+}
+
+// ---------- hooks ----------
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -176,18 +197,14 @@ export const register: Register = on => {
     const saved = await $.store.get(`pins:${cwd}`)
     await update($, pins, () => (Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string') : []))
     timers.forEach(t => t.cancel())
-    timers = [
-      await $.clock.every(FILE_POLL_MS, () => refreshFiles($)),
-      await $.clock.every(MEM_POLL_MS, () => refreshMem($)),
-    ]
-    void refreshFiles($, true)
-    void refreshMem($)
+    timers = []
+    void reloadAll($)
     void $.ui.open({ id: PANE, title: TITLE })
     return next(e)
   })
 
   on('command.run', { command: 'todo' }, async $ => {
-    await Promise.all([refreshFiles($, true), refreshMem($)])
+    await reloadAll($)
     await $.ui.open({ id: PANE, title: TITLE, focus: true })
     return { text: 'Hotbar TODO aperta.' }
   })
@@ -195,8 +212,21 @@ export const register: Register = on => {
   // claude-mem changes mostly during turns: re-read when one ends.
   on('session.stop', async ($, e, next) => {
     const r = await next(e)
-    void refreshMem($)
-    void refreshFiles($)
+    void reloadAll($)
+    return r
+  })
+
+  // Back on this iTerm2 tab / window: re-read everything at once.
+  on('state.set', { plugin: 'engine', key: 'focus' }, async ($, e, next) => {
+    const r = await next(e)
+    if (e.value === 'focused') void reloadAll($)
+    return r
+  })
+
+  // Session back to idle: also restarts the polling if the module copy was replaced.
+  on('session.state', async ($, e, next) => {
+    const r = await next(e)
+    if (e.status === 'idle') void reloadAll($)
     return r
   })
 
@@ -226,6 +256,7 @@ export const register: Register = on => {
           <Button key="tab-all" variant={current === 'all' ? 'primary' : 'secondary'} onPress={() => update($, tab, () => 'all')}>
             Tutti {everything.length}
           </Button>
+          <Button key="reload" onPress={() => reloadAll($)}>⟳ Ricarica</Button>
         </Box>
         <Text dimColor wrap="truncate-end">
           {current === 'selected' ? `progetto: ${toks.join(', ') || '—'} · ` : ''}

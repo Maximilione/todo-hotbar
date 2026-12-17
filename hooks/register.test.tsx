@@ -54,3 +54,25 @@ test('the pane shows todos from both sources', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /Focus area: sito/ })).toBeFalsy()
   await ui.unmount()
 })
+
+test('Ricarica re-reads after the state was lost', async ($, on) => {
+  let md = ''
+  on('command.register', () => ({ value: { command: 'todo' } }))
+  on('ui.status', () => ({ value: undefined }))
+  on('session.cwd', () => ({ value: '/Users/x/Programs/acme-app' }))
+  on('store.get', () => ({ value: undefined }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ deny: 'test' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('fs.list', ($, e) => ({ value: /(docs|\.claude)$/.test(e.path) ? [] : [{ name: 'TODO.md', kind: 'file', size: md.length, mtimeMs: md.length, isLink: false }] }))
+  on('fs.read', () => ({ value: md }))
+  on('mcp.connect', () => ({ value: { isConnected: false, reason: 'down', message: 'x' } }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /fix login/ })).toBeFalsy()
+  md = MD
+  await ui.press({ key: 'reload' })
+  expect(await ui.find({ type: 'Text', text: /fix login/ })).toBeTruthy()
+  await ui.unmount()
+})
