@@ -1,0 +1,5 @@
+{
+  "name": "todo-hotbar",
+  "owner": { "name": "Maximilione" },
+  "plugins": [{ "name": "todo-hotbar", "source": "./" }]
+}

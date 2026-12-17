@@ -1,0 +1,1 @@
+{ "name": "todo-hotbar", "version": "0.1.0", "description": "Pannello laterale: legge TODO.md/file simili e il work state di claude-mem, propone prompt ottimizzati da inserire o lanciare", "types": "./types/index.d.ts" }
