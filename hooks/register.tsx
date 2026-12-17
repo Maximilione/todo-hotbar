@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface } from 'claude-code'
 
 import type { Todo } from '../types'
-import { CHECK, basePrompt, isForProject, parseTodoFile, parseWorkState, projectTokens, sortTodos } from './parse'
+import { CHECK, basePrompt, splitTitle, isForProject, parseTodoFile, parseWorkState, projectTokens, sortTodos } from './parse'
 
 const PANE = 'todo-hotbar'
 const TITLE = 'TODO'
@@ -23,6 +23,12 @@ const tab = atom({ plugin: 'todo-hotbar', key: 'tab' } as const, 'selected', { s
 const pins = atom({ plugin: 'todo-hotbar', key: 'pins' } as const, [], { shape: 'pins-1' })
 const tokens = atom({ plugin: 'todo-hotbar', key: 'tokens' } as const, [], { shape: 'tok-1' })
 let cwd = ''
+
+// Chip color follows the upper end of a range: M/L reads as L.
+const sizeColor = (size: string) => {
+  const top = size.split(/[/-]/).pop()!
+  return top.endsWith('S') ? 'success' : top === 'M' ? 'warning' : 'error'
+}
 
 // ---------- io ----------
 
@@ -278,7 +284,22 @@ export const register: Register = on => {
                 <Text color={t.isDoing ? 'warning' : t.source === 'file' ? 'suggestion' : 'success'}>
                   {t.isDoing ? '▶ ' : t.source === 'file' ? '◇ ' : '● '}
                 </Text>
-                {t.text}
+                {t.size && (
+                  <Text>
+                    <Text bold inverse color={sizeColor(t.size)}>{` ${t.size} `}</Text>{' '}
+                  </Text>
+                )}
+                {(() => {
+                  const { title, rest } = splitTitle(t.text)
+                  return title ? (
+                    <Text>
+                      <Text bold color="claude">{title}</Text>
+                      {rest ? ` — ${rest}` : ''}
+                    </Text>
+                  ) : (
+                    t.text
+                  )
+                })()}
               </Text>
               <Text dimColor wrap="truncate-end">
                 {t.source === 'file' ? `${t.where}:${t.line}` : t.where}

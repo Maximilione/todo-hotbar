@@ -5,6 +5,25 @@ const MEM_LOW = new Set(['owner-goals'])
 
 // ---------- parsing (pure, tested) ----------
 
+// Effort tag at the end of a to-do: "… · **M/L**", "… — [S]", "… (XL)". A bare trailing
+// letter is not enough (separator or wrapper required), so "piano B" or "iOS" never match.
+const SZ = '(?:XXS|XS|S|M|L|XL|XXL)'
+const SIZE_TAIL = new RegExp(`\\s*([·|—–]\\s*)?(\\*\\*|\\[|\\()?\\s*(${SZ}(?:\\s*[/-]\\s*${SZ})?)\\s*(?:\\*\\*|\\]|\\))?\\s*$`)
+const SIZE_DETAIL = new RegExp(`\\b(?:size|effort|taglia|dimensione)=(${SZ}(?:[/-]${SZ})?)\\b`, 'i')
+
+// Leading "**Title** — rest": the bold run is the title, the separator after it goes.
+export function splitTitle(text: string): { title?: string; rest: string } {
+  const m = /^\*\*(.+?)\*\*\s*(?:[—–:·|-]\s*)?([\s\S]*)$/.exec(text)
+  return m ? { title: m[1]!.trim(), rest: m[2]! } : { rest: text }
+}
+
+export function splitSize(text: string, details?: string): { text: string; size?: string } {
+  const m = SIZE_TAIL.exec(text)
+  if (m && (m[1] || m[2]) && m.index > 0) return { text: text.slice(0, m.index).trim(), size: m[3]!.replace(/\s+/g, '') }
+  const d = details ? SIZE_DETAIL.exec(details) : null
+  return d ? { text, size: d[1]!.toUpperCase() } : { text }
+}
+
 export const CHECK = /^\s*(?:[-*+]|\d+[.)])\s+\[( |x|X)\]\s+(.+)$/
 const BULLET = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/
 const HEADING = /^#{1,6}\s+(.+?)\s*#*$/
@@ -33,7 +52,8 @@ export function parseTodoFile(path: string, text: string): Todo[] {
       text = BULLET.exec(line)?.[1]
     }
     if (!text?.trim()) return
-    out.push({ id: `f:${path}:${i + 1}:${text.slice(0, 40)}`, source: 'file', where: path, line: i + 1, section, text: text.trim() })
+    const sz = splitSize(text.trim())
+    out.push({ id: `f:${path}:${i + 1}:${text.slice(0, 40)}`, source: 'file', where: path, line: i + 1, section, text: sz.text, size: sz.size })
   })
   return out
 }
@@ -42,7 +62,8 @@ export function parseWorkState(text: string): Todo[] {
   const out: Todo[] = []
   let list = ''
   for (const line of text.split('\n')) {
-    const l = /^- ([^\s:]+):/.exec(line)
+    // List header: "- name: k=v …" with state fields, bare "- name" without.
+    const l = /^- ([^\s:]+)(?::|\s*$)/.exec(line)
     if (l) {
       list = l[1]!
       continue
@@ -56,7 +77,8 @@ export function parseWorkState(text: string): Todo[] {
       body = d[1]!
       details = d[2]
     }
-    out.push({ id: `m:${list}:${body.slice(0, 60)}`, source: 'mem', where: list, text: body, details, isDoing: m[1] === 'doing' })
+    const sz = splitSize(body, details)
+    out.push({ id: `m:${list}:${body.slice(0, 60)}`, source: 'mem', where: list, text: sz.text, size: sz.size, details, isDoing: m[1] === 'doing' })
   }
   return out
 }

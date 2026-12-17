@@ -6,6 +6,8 @@ export type Todo = {
   line?: number
   section?: string
   text: string
+  /** effort tag (S, M, M/L…) found at the end of the text or in claude-mem details */
+  size?: string
   details?: string
   isDoing?: boolean
 }
