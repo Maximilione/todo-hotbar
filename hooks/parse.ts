@@ -61,7 +61,13 @@ export function parseTodoFile(path: string, text: string): Todo[] {
 export function parseWorkState(text: string): Todo[] {
   const out: Todo[] = []
   let list = ''
-  for (const line of text.split('\n')) {
+  // A field value may hold newlines (owner-goals "evidence"): glue continuation lines back onto their item.
+  const lines: string[] = []
+  for (const raw of text.split('\n')) {
+    if (lines.length && /^ {2}- \[/.test(lines[lines.length - 1]!) && raw.trim() && !/^(?:- |  - \[)/.test(raw)) lines[lines.length - 1] += ' · ' + raw.trim()
+    else lines.push(raw)
+  }
+  for (const line of lines) {
     // List header: "- name: k=v …" with state fields, bare "- name" without.
     const l = /^- ([^\s:]+)(?::|\s*$)/.exec(line)
     if (l) {

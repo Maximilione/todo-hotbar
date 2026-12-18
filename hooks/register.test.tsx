@@ -24,6 +24,10 @@ test('parsing file and claude-mem', async () => {
   // Bare list header (no state fields, no colon), real claude-mem output.
   const bare = parseWorkState('- edilferro-todo\n  - [todo] SEO + GEO (schema LocalBusiness: llms.txt), updated about 1 hour ago\n')
   expect(bare.map(t => [t.where, t.text])).toEqual([['edilferro-todo', 'SEO + GEO (schema LocalBusiness: llms.txt)']])
+  // Multiline field value (owner-goals evidence) must not leak into the text.
+  const ml = parseWorkState('- owner-goals\n  - [todo] Ask: X: top bar (goal_kind=ask, evidence=2026-12-15 | a\n2026-12-15 | b), updated 3 hours ago\n  - [todo] Next\n')
+  expect(ml.map(t => t.text)).toEqual(['Ask: X: top bar', 'Next'])
+  expect(ml[0]!.details).toBe('goal_kind=ask, evidence=2026-12-15 | a · 2026-12-15 | b')
   expect(bare.filter(t => isForProject(t, projectTokens('/Users/x/Programs/edilferro-web'), [])).length).toBe(1)
   const s = sortTodos([...m, ...f])
   expect(s.map(t => t.text)).toEqual(['Build iOS', '**Login** — fix login', 'Token .env', 'Focus area: sito'])
